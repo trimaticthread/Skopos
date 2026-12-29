@@ -59,6 +59,11 @@ def _parse_args(argv):
                         help="Hedef erişilemezse (makine boot halindeyse) en "
                              "fazla N saniye bekleyip tekrar dene "
                              "(varsayılan 0 = bekleme)")
+    parser.add_argument("--scope", default="",
+                        help="İzin verilen kapsam: virgülle ayrılmış IP/CIDR/host "
+                             "(ör. 10.129.0.0/16,target.htb). Dışındakiler reddedilir.")
+    parser.add_argument("--scope-file", default=None,
+                        help="Kapsam dosyası (her satır bir IP/CIDR/host; # yorum)")
     parser.add_argument("--list-modules", action="store_true",
                         help="Mevcut modülleri listele ve çık")
     parser.add_argument("--list-profiles", action="store_true",
@@ -202,6 +207,22 @@ def main(argv=None):
     if not targets:
         utils.err("Hedef belirtilmedi. -t ya da -tL kullan. (yardım: -h)")
         return 2
+
+    # Kapsam (scope) koruması: izin dışı hedefleri reddet
+    from .core import scope as scope_mod
+    scope = scope_mod.load(
+        entries=[e for e in args.scope.split(",") if e.strip()],
+        path=args.scope_file)
+    if not scope.is_empty():
+        allowed = [tgt for tgt in targets if scope.allows(tgt)]
+        for tgt in targets:
+            if tgt not in allowed:
+                utils.err(f"KAPSAM DIŞI, atlanıyor: {tgt}")
+        if not allowed:
+            utils.err("Tüm hedefler kapsam dışı. --scope/--scope-file kontrol et.")
+            return 2
+        utils.good(f"Kapsam aktif: {len(allowed)}/{len(targets)} hedef izinli.")
+        targets = allowed
 
     output_root = args.output or cfg["general"].get("output_dir", "output")
     os.makedirs(output_root, exist_ok=True)
