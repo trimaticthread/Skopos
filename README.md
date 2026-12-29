@@ -103,6 +103,70 @@ python3 -m skopos -t <target> [options]
 python3 -m skopos serve [--host H --port P --open]   # live results viewer
 ```
 
+<details>
+<summary>Full flag list — <code>python3 -m skopos --help</code></summary>
+
+```text
+usage: skopos [-h] [-t TARGET] [-tL TARGET_LIST] [-p PROFILE] [-m MODULES] [-c CONFIG]
+              [-o OUTPUT] [-x MOD=ARGS] [-i] [--setup] [--auto-fetch] [-y] [--wait SN]
+              [--scope SCOPE] [--scope-file SCOPE_FILE] [--parallel] [--no-parallel]
+              [--max-parallel N] [--list-modules] [--list-profiles] [--history]
+              [--dry-run] [--serve] [--serve-host SERVE_HOST] [--serve-port SERVE_PORT]
+              [--open]
+
+Skopos — modüler, profil bazlı pentest/recon orkestratörü.
+
+options:
+  -h, --help            show this help message and exit
+  -t, --target TARGET   Hedef: IP, domain veya URL
+  -tL, --target-list TARGET_LIST
+                        Hedef listesi dosyası (her satır bir hedef)
+  -p, --profile PROFILE
+                        Agresiflik profili (stealth|normal|aggressive). Varsayılan:
+                        config'teki default_profile
+  -m, --modules MODULES
+                        Virgülle ayrılmış modül listesi ya da 'all' (varsayılan: all)
+  -c, --config CONFIG   Ek YAML config dosyası (default üstüne birleşir)
+  -o, --output OUTPUT   Çıktı klasörü (config'teki output_dir'i override eder)
+  -x, --extra MOD=ARGS  Bir modüle ham ekstra parametre geçir (kaçış kapısı).
+                        Tekrarlanabilir. Ör: -x 'nmap=-sU --top-ports 50' -x
+                        'fuzzing=-recursion -mc 200,301'
+  -i, --interactive     İnteraktif sihirbaz: parametreleri menüden seç, değerleri gir,
+                        taramayı başlat (isteğe bağlı kaydet)
+  --setup               Ortam kontrolü: eksik araçları raporla + wordlist indir
+  --auto-fetch          Tarama sırasında eksik wordlist'leri otomatik indir
+  -y, --yes             İndirme onaylarını atla (otomatik evet)
+  --wait SN             Hedef erişilemezse (makine boot halindeyse) en fazla N saniye
+                        bekleyip tekrar dene (varsayılan 0 = bekleme)
+  --scope SCOPE         İzin verilen kapsam: virgülle ayrılmış IP/CIDR/host (ör.
+                        10.129.0.0/16,target.htb). Dışındakiler reddedilir.
+  --scope-file SCOPE_FILE
+                        Kapsam dosyası (her satır bir IP/CIDR/host; # yorum)
+  --parallel            Modülleri bağımlılık dalgalarında paralel çalıştır
+  --no-parallel         Paralel çalıştırmayı kapat (modüller sıralı)
+  --max-parallel N      Aynı anda en fazla N modül (varsayılan config: 4)
+  --list-modules        Mevcut modülleri listele ve çık
+  --list-profiles       Mevcut profilleri listele ve çık
+  --history             Geçmiş taramaları listele (tarih/profil/hedef/port)
+  --dry-run             Komutları üret ama çalıştırma (ne yapacağını göster)
+  --serve               Taramalar bitince sonuçları canlı web arayüzünde aç
+  --serve-host SERVE_HOST
+                        Arayüzün dinleyeceği adres (varsayılan 127.0.0.1; uzaktan
+                        erişim için ör. Tailscale IP'si)
+  --serve-port SERVE_PORT
+                        Arayüz portu (varsayılan 8777)
+  --open                Arayüzü tarayıcıda otomatik aç (yalnızca localhost)
+
+Örnekler:
+  python -m skopos -t 10.10.10.5 --profile aggressive
+  python -m skopos -t example.com -m nmap,subdomain,web
+  python -m skopos -t site.com -p stealth -m fuzzing
+  python -m skopos --setup
+  python -m skopos --list-modules
+```
+
+</details>
+
 | Flag | Meaning |
 | --- | --- |
 | `-t, --target <t>` | Target: IP, domain or URL |
