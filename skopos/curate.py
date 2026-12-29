@@ -158,6 +158,62 @@ def _write_txt(summary, key, run_dir):
             title = f'  "{wa["title"]}"' if wa.get("title") else ""
             add(f"  {wa['url']}   [{tech}]{title}")
 
+    if summary.get("api_specs"):
+        eps = summary.get("api_endpoints") or []
+        add("\n── API UÇLARI (OpenAPI) ──")
+        for sp in summary["api_specs"]:
+            meta = (sp.get("title", "") + " " + sp.get("version", "")).strip()
+            add(f"  {sp['spec_url']}  [{meta}]  {sp['count']} uç")
+        inter = [e for e in eps if e.get("interesting")]
+        if inter:
+            add(f"  — ilginç uçlar ({len(inter)}):")
+            for e in inter[:20]:
+                s = f"  — {e['summary']}" if e.get("summary") else ""
+                add(f"      {e['method']:<6} {e['path']}{s}")
+    elif summary.get("api_docs"):
+        add("\n── API DOKÜMANI ──")
+        for d in summary["api_docs"]:
+            add(f"  {d['doc_url']}  (makine-okur şema yok)")
+
+    if summary.get("api_json"):
+        add("\n── JSON API (spec yok) ──")
+        for h in summary["api_json"]:
+            add(f"  [{h['status']}] {h['base']}{h['path']}  {h.get('snippet', '')}")
+
+    if summary.get("vhosts"):
+        add(f"\n── SANAL HOSTLAR ({len(summary['vhosts'])}) ──")
+        for v in summary["vhosts"]:
+            tech = ("  [" + ", ".join(v.get("tech") or []) + "]") if v.get("tech") else ""
+            star = "  *" if v.get("interesting") else ""
+            ttl = f'  "{v["title"]}"' if v.get("title") else ""
+            add(f"  [{v['status']}] {v['host']}{tech}{ttl}{star}")
+
+    if summary.get("services"):
+        add(f"\n── SERVİSLER ({len(summary['services'])}) ──")
+        for s in summary["services"]:
+            cat = f"  ({s['category']})" if s.get("category") else ""
+            add(f"  {s['service']}{cat}  @ {s['where']}")
+
+    if summary.get("svc_enum"):
+        add("\n── DB/SERVİS ENUM ──")
+        for r in summary["svc_enum"]:
+            add(f"  [{r['state']}] {r['service']} @ {r['where']} — {r['detail']}")
+            if r.get("cred"):
+                add(f"      KİMLİK: {r['cred']}")
+            for d in r.get("data", []):
+                add(f"      {d['q']}: " + ", ".join(d["rows"][:15]))
+
+    if summary.get("exploit_leads"):
+        hv = summary.get("searchsploit")
+        add("\n── EXPLOIT İPUÇLARI ──" + ("" if hv else "  (searchsploit yok — komutlar)"))
+        for ld in summary["exploit_leads"]:
+            if ld.get("hits"):
+                add(f"  {(ld['product'] + ' ' + ld['version']).strip()}:")
+                for h in ld["hits"][:5]:
+                    add(f"      [{h['type']}] {h['title']}  ({h['path']})")
+            else:
+                add(f"  $ searchsploit {ld['term']}")
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")

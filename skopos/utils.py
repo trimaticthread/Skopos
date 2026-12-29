@@ -21,25 +21,42 @@ class C:
     CYAN = "\033[36m" if _USE_COLOR else ""
 
 
+# --- Çıktı yönlendirme: paralel modda her modül kendi tamponuna yazar ---
+_sink = threading.local()
+
+
+def set_sink(buf):
+    """Bu thread'in çıktısını buf'a yönlendir (paralel orchestrator kullanır)."""
+    _sink.target = buf
+
+
+def clear_sink():
+    _sink.target = None
+
+
+def _out():
+    return getattr(_sink, "target", None) or sys.stdout
+
+
 def info(msg):
-    print(f"{C.CYAN}[*]{C.RESET} {msg}")
+    print(f"{C.CYAN}[*]{C.RESET} {msg}", file=_out())
 
 
 def good(msg):
-    print(f"{C.GREEN}[+]{C.RESET} {msg}")
+    print(f"{C.GREEN}[+]{C.RESET} {msg}", file=_out())
 
 
 def warn(msg):
-    print(f"{C.YELLOW}[!]{C.RESET} {msg}")
+    print(f"{C.YELLOW}[!]{C.RESET} {msg}", file=_out())
 
 
 def err(msg):
-    print(f"{C.RED}[-]{C.RESET} {msg}")
+    print(f"{C.RED}[-]{C.RESET} {msg}", file=_out())
 
 
 def banner(msg):
     line = "=" * (len(msg) + 4)
-    print(f"\n{C.BOLD}{C.BLUE}{line}\n  {msg}\n{line}{C.RESET}")
+    print(f"\n{C.BOLD}{C.BLUE}{line}\n  {msg}\n{line}{C.RESET}", file=_out())
 
 
 def which(binary):
@@ -105,7 +122,7 @@ def stream_command(argv, logfile=None, timeout=None, redact=None):
 
     try:
         for line in proc.stdout:
-            sys.stdout.write(line)
+            _out().write(line)
             collected.append(line)
             if fh:
                 fh.write(line)

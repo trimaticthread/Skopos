@@ -61,8 +61,11 @@ class NucleiModule(BaseModule):
             argv += ["-rate-limit", str(p["rate_limit"])]
         if p.get("concurrency"):
             argv += ["-c", str(p["concurrency"])]
-        if p.get("timeout"):
-            argv += ["-timeout", str(p["timeout"])]
+        # per-request timeout (nuclei -timeout). Modülün toplam bütçesi
+        # profildeki 'max_time' ile runner watchdog'unda ayrı yönetilir.
+        req_to = p.get("request_timeout", p.get("timeout"))
+        if req_to:
+            argv += ["-timeout", str(req_to)]
 
         argv += self.extra_args()  # ham ekstra parametreler (kaçış kapısı)
         return [Command(label="scan", argv=argv)]

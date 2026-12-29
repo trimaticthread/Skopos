@@ -87,3 +87,13 @@ class WebModule(BaseModule):
         if not commands:
             utils.warn("Web modülünde çalıştırılacak bir şey yok (profile bak).")
         return commands
+
+    def post_process(self, results):
+        # whatweb bozuk/eksikse (ör. Ruby yükleme hatası) sessizce geçme:
+        # native 'probe' modülü zaten teknoloji tespiti yapıyor, ona yönlendir.
+        for cmd, rc, out in results:
+            if cmd.label.startswith("whatweb") and (
+                    rc != 0 or "LoadError" in out or "cannot load" in out):
+                utils.warn("whatweb çalışmadı — teknoloji tespiti için native "
+                           "'probe' modülünün sonuçları kullanılır.")
+                break
