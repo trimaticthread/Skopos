@@ -189,6 +189,15 @@ def _write_txt(summary, key, run_dir):
             cat = f"  ({s['category']})" if s.get("category") else ""
             add(f"  {s['service']}{cat}  @ {s['where']}")
 
+    if summary.get("svc_enum"):
+        add("\n── DB/SERVİS ENUM ──")
+        for r in summary["svc_enum"]:
+            add(f"  [{r['state']}] {r['service']} @ {r['where']} — {r['detail']}")
+            if r.get("cred"):
+                add(f"      KİMLİK: {r['cred']}")
+            for d in r.get("data", []):
+                add(f"      {d['q']}: " + ", ".join(d["rows"][:15]))
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")

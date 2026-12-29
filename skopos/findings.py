@@ -124,6 +124,16 @@ def build_suggestions(summary):
             _seen_svc.add(key)
             sugg.append({"text": f"{s['service']} ({s['where']}) — {hint}"})
 
+    # --- svcenum: gerçekten denenmiş DB/servis erişim sonuçları (en öncelikli) ---
+    for r in (summary.get("svc_enum") or []):
+        st = r.get("state")
+        if st == "CRACKED":
+            sugg.insert(0, {"text": f"{r['service']} ({r['where']}) ZAYIF KİMLİK "
+                                    f"{r['cred']} — bağlan, veriyi/kimlikleri çek"})
+        elif st == "NO_AUTH":
+            sugg.insert(0, {"text": f"{r['service']} ({r['where']}) KİMLİKSİZ AÇIK — "
+                                    f"doğrudan sorgula ve veri çek"})
+
     # --- Vhost (sanal host) — vhost modülü bulduysa onu kullan, yoksa redirect'ten ---
     vmap = {}
     for v in (summary.get("vhosts") or []):

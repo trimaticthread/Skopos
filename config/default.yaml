@@ -51,6 +51,8 @@ profiles:
       max_time: 120           # modul toplam butce (watchdog, saniye)
     bloodhound:
       collection: DCOnly      # sadece DC'ye sor -> en az gürültü
+    svcenum:
+      cred_spray: false       # stealth: zayif-kimlik denemesi kapali
 
   normal:                     # Dengeli varsayılan
     nmap:

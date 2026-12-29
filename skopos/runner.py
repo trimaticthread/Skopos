@@ -18,7 +18,7 @@ from .module_base import REGISTRY
 #   probe    : nmap web hedefleri + subdomainleri canlı mı diye dener,
 #              canlı olanları web_targets'a ekleyerek zinciri besler
 #   fuzzing/web : zenginleşmiş web hedeflerini tarar
-DEFAULT_ORDER = ["dns", "nmap", "subdomain", "crtsh", "probe", "vhost",
+DEFAULT_ORDER = ["dns", "nmap", "subdomain", "crtsh", "probe", "vhost", "svcenum",
                  "fuzzing", "web", "apienum", "nuclei"]
 
 
@@ -157,7 +157,7 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
     for key in ("open_ports", "web_targets", "subdomains", "wordlists",
                 "web_assets", "scripts", "host_info", "os", "dns", "probe",
                 "nuclei", "api_endpoints", "api_specs", "api_docs",
-                "vhosts"):
+                "vhosts", "svc_enum"):
         if ctx.get(key):
             summary[key] = ctx[key]
 
