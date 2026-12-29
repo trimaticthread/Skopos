@@ -2,10 +2,13 @@
 
 import datetime
 import importlib
+import io
 import json
 import os
 import pkgutil
 import re
+import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import utils, report, findings, curate
 from .core import finding as finding_model
@@ -42,6 +45,91 @@ def _ordered(selected):
     in_order = [m for m in DEFAULT_ORDER if m in selected]
     extras = [m for m in selected if m not in DEFAULT_ORDER]
     return in_order + extras
+
+
+# Modül bağımlılıkları (hangi modülün ctx çıktısına ihtiyaç duyar).
+# Paralel orchestrator bunları kullanıp bağımsız modülleri aynı dalgada koşar.
+MODULE_DEPS = {
+    "dns": [], "nmap": [], "subdomain": [], "crtsh": [],
+    "probe": ["nmap", "subdomain", "crtsh"],
+    "vhost": ["nmap", "probe"],
+    "svcenum": ["vhost", "probe"],
+    "fuzzing": ["nmap", "probe"],
+    "web": ["nmap", "probe"],
+    "apienum": ["nmap", "probe", "vhost"],
+    "nuclei": ["nmap", "probe", "vhost"],
+    "exploits": ["nmap", "probe", "web", "vhost", "svcenum"],
+}
+
+
+def _waves(selected):
+    """Seçili modülleri bağımlılık dalgalarına böler (aynı dalga = paralel)."""
+    sel = set(selected)
+    deps = {m: [d for d in MODULE_DEPS.get(m, []) if d in sel] for m in sel}
+    done, waves, remaining = set(), [], set(sel)
+    while remaining:
+        ready = [m for m in remaining if all(d in done for d in deps[m])]
+        if not ready:  # beklenmedik döngü -> kalanları tek dalgada çalıştır
+            ready = list(remaining)
+        ready.sort(key=lambda m: DEFAULT_ORDER.index(m) if m in DEFAULT_ORDER else 99)
+        waves.append(ready)
+        done |= set(ready)
+        remaining -= set(ready)
+    return waves
+
+
+def _execute_module(mod_name, target, profile_cfg, cfg, ctx, overrides, run_dir,
+                    buffered=False):
+    """Tek modülü çalıştırır; (summary_entry, çıktı_metni) döndürür.
+    buffered=True ise modülün tüm çıktısı thread-local tampona yazılır (paralel)."""
+    buf = io.StringIO()
+    if buffered:
+        utils.set_sink(buf)
+    try:
+        cls = REGISTRY.get(mod_name)
+        if cls is None:
+            utils.err(f"Bilinmeyen modül: {mod_name}")
+            return {"status": "unknown"}, buf.getvalue()
+        utils.banner(f"Modül: {cls.name} — {cls.description}")
+        module = cls(target, profile_cfg.get(mod_name, {}), cfg, ctx)
+        missing = [b for b in module.runtime_requires() if not utils.which(b)]
+        if missing:
+            utils.err(f"Eksik araç(lar): {', '.join(missing)} — modül atlanıyor.")
+            return {"status": "skipped_missing_tool", "missing": missing}, buf.getvalue()
+        if getattr(module, "native", False):
+            try:
+                module.native_run()
+                return {"status": "done", "commands": ["(native)"]}, buf.getvalue()
+            except Exception as exc:
+                utils.err(f"{mod_name} hata: {exc}")
+                return {"status": "error", "error": str(exc)}, buf.getvalue()
+        try:
+            if overrides is not None and mod_name in overrides:
+                commands = module.interactive_command(overrides[mod_name] or [])
+            else:
+                commands = module.build_commands()
+        except Exception as exc:
+            utils.err(f"{mod_name} komut üretiminde hata: {exc}")
+            return {"status": "error", "error": str(exc)}, buf.getvalue()
+        if not commands:
+            return {"status": "no_commands"}, buf.getvalue()
+        cmd_timeout = (module.pcfg.get("max_time")
+                       or cfg.get("general", {}).get("command_timeout") or None)
+        results = []
+        for cmd in commands:
+            logfile = os.path.join(run_dir, f"{mod_name}_{cmd.label}.log")
+            rc, out = utils.stream_command(cmd.argv, logfile=logfile,
+                                           redact=cmd.redact, timeout=cmd_timeout)
+            results.append((cmd, rc, out))
+        try:
+            module.post_process(results)
+        except Exception as exc:
+            utils.warn(f"{mod_name} post_process hatası: {exc}")
+        return ({"status": "done",
+                 "commands": [" ".join(c.argv) for c, _, _ in results]}, buf.getvalue())
+    finally:
+        if buffered:
+            utils.clear_sink()
 
 
 def run_scan(target, module_names, profile_cfg, cfg, output_root,
@@ -99,73 +187,39 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
     except Exception:
         pass
 
-    for mod_name in _ordered(module_names):
-        cls = REGISTRY.get(mod_name)
-        if cls is None:
-            utils.err(f"Bilinmeyen modül: {mod_name}")
-            continue
+    # --- Orchestrator: sıralı ya da DAG-paralel ---
+    parallel = bool(cfg.get("general", {}).get("parallel", False))
+    if profile_name == "stealth":
+        parallel = False  # stealth her zaman sıralı (nazik)
+    max_par = int(cfg.get("general", {}).get("max_parallel", 4) or 4)
 
-        utils.banner(f"Modül: {cls.name} — {cls.description}")
-        module = cls(target, profile_cfg.get(mod_name, {}), cfg, ctx)
-
-        # Bağımlılık kontrolü
-        missing = [b for b in module.runtime_requires() if not utils.which(b)]
-        if missing:
-            utils.err(f"Eksik araç(lar): {', '.join(missing)} — modül atlanıyor.")
-            summary["modules"][mod_name] = {"status": "skipped_missing_tool",
-                                            "missing": missing}
-            continue
-
-        # Pür-Python (native) modüller: harici komut üretmez, kendi işini
-        # Python'da yapar (OSINT gibi). build_commands/stream_command yolunu atlar.
-        if getattr(module, "native", False):
-            try:
-                module.native_run()
-                summary["modules"][mod_name] = {"status": "done",
-                                                "commands": ["(native)"]}
-            except Exception as exc:
-                utils.err(f"{mod_name} hata: {exc}")
-                summary["modules"][mod_name] = {"status": "error", "error": str(exc)}
-            continue
-
-        try:
-            if overrides is not None and mod_name in overrides:
-                commands = module.interactive_command(overrides[mod_name] or [])
-            else:
-                commands = module.build_commands()
-        except Exception as exc:  # modül kaynaklı hata tüm taramayı düşürmesin
-            utils.err(f"{mod_name} komut üretiminde hata: {exc}")
-            summary["modules"][mod_name] = {"status": "error", "error": str(exc)}
-            continue
-
-        if not commands:
-            summary["modules"][mod_name] = {"status": "no_commands"}
-            continue
-
-        # Komut zaman aşımı: modül profili > genel config > sınırsız (0/None).
-        # Watchdog bütçesi: modül 'max_time' > genel command_timeout > sınırsız.
-        # 'timeout' bazı modüllerde araç-içi per-request anlamı taşır
-        # (ör. nuclei -timeout); watchdog olarak KULLANILMAZ.
-        cmd_timeout = (module.pcfg.get("max_time")
-                       or cfg.get("general", {}).get("command_timeout")
-                       or None)
-
-        results = []
-        for cmd in commands:
-            logfile = os.path.join(run_dir, f"{mod_name}_{cmd.label}.log")
-            rc, out = utils.stream_command(cmd.argv, logfile=logfile,
-                                           redact=cmd.redact, timeout=cmd_timeout)
-            results.append((cmd, rc, out))
-
-        try:
-            module.post_process(results)
-        except Exception as exc:
-            utils.warn(f"{mod_name} post_process hatası: {exc}")
-
-        summary["modules"][mod_name] = {
-            "status": "done",
-            "commands": [" ".join(c.argv) for c, _, _ in results],
-        }
+    if parallel and max_par > 1:
+        utils.info(f"Orchestrator: paralel (DAG, en fazla {max_par} eşzamanlı)")
+        for wave in _waves(module_names):
+            if len(wave) == 1:
+                entry, _out = _execute_module(wave[0], target, profile_cfg, cfg,
+                                              ctx, overrides, run_dir, buffered=False)
+                summary["modules"][wave[0]] = entry
+                continue
+            outputs = {}
+            with ThreadPoolExecutor(max_workers=min(max_par, len(wave))) as pool:
+                futs = {pool.submit(_execute_module, m, target, profile_cfg, cfg,
+                                    ctx, overrides, run_dir, True): m for m in wave}
+                for fut in as_completed(futs):
+                    m = futs[fut]
+                    try:
+                        outputs[m] = fut.result()
+                    except Exception as exc:
+                        outputs[m] = ({"status": "error", "error": str(exc)}, "")
+            for m in wave:  # deterministik: dalga sırasına göre bas
+                entry, out = outputs[m]
+                sys.stdout.write(out)
+                summary["modules"][m] = entry
+    else:
+        for mod_name in _ordered(module_names):
+            entry, _out = _execute_module(mod_name, target, profile_cfg, cfg,
+                                          ctx, overrides, run_dir, buffered=False)
+            summary["modules"][mod_name] = entry
 
     # ctx'te biriken keşif verilerini özete ekle
     for key in ("open_ports", "web_targets", "subdomains", "wordlists",

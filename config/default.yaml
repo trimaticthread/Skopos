@@ -10,6 +10,9 @@ general:
   command_timeout: 0          # Her komut için duvar-saati sınırı (saniye).
                               # 0 = sınırsız. Profil bazında modülde
                               # 'timeout' ile override edilebilir.
+  parallel: true              # Modülleri bağımlılık dalgalarında paralel kosar
+                              # (stealth profili her zaman sirali kalir)
+  max_parallel: 4             # Ayni anda en fazla kac modul
 
 # ------------------------------------------------------------
 #  Agresiflik profilleri

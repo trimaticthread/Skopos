@@ -64,6 +64,12 @@ def _parse_args(argv):
                              "(ör. 10.129.0.0/16,target.htb). Dışındakiler reddedilir.")
     parser.add_argument("--scope-file", default=None,
                         help="Kapsam dosyası (her satır bir IP/CIDR/host; # yorum)")
+    parser.add_argument("--parallel", action="store_true",
+                        help="Modülleri bağımlılık dalgalarında paralel çalıştır")
+    parser.add_argument("--no-parallel", action="store_true",
+                        help="Paralel çalıştırmayı kapat (modüller sıralı)")
+    parser.add_argument("--max-parallel", type=int, default=0, metavar="N",
+                        help="Aynı anda en fazla N modül (varsayılan config: 4)")
     parser.add_argument("--list-modules", action="store_true",
                         help="Mevcut modülleri listele ve çık")
     parser.add_argument("--list-profiles", action="store_true",
@@ -178,6 +184,14 @@ def main(argv=None):
     except Exception as exc:
         utils.err(f"Config yüklenemedi: {exc}")
         return 1
+
+    gen = cfg.setdefault("general", {})
+    if args.parallel:
+        gen["parallel"] = True
+    if args.no_parallel:
+        gen["parallel"] = False
+    if args.max_parallel:
+        gen["max_parallel"] = args.max_parallel
 
     registry = discover_modules()
 
