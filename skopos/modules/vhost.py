@@ -31,6 +31,16 @@ from ..core import fingerprint
 _BUNDLED = os.path.join(os.path.dirname(__file__), "..", "data",
                         "wordlists", "vhost_common.txt")
 _HOSTPAT = re.compile(r"https?://([A-Za-z0-9][A-Za-z0-9.\-]*[A-Za-z0-9])")
+# iç/lab alan üst-seviye adları: sayfa içeriğinde geçen bu adlar vhost adayı
+_LAB_TLDS = ("htb", "local", "internal", "lan", "corp", "test", "home",
+             "lab", "intra", "dev")
+
+
+def _is_lab_host(h):
+    """Nokta içeren, IP olmayan ve bir lab-TLD ile biten host adı mı."""
+    if not h or "." not in h or re.fullmatch(r"[0-9.]+", h):
+        return False
+    return h.rsplit(".", 1)[-1] in _LAB_TLDS
 # teknoloji imzaları (header + gövde)
 _TECH = ("nginx", "Apache", "IIS", "uvicorn", "gunicorn", "Werkzeug", "Flask",
          "Django", "Express", "Tomcat", "Jetty", "ClickHouse", "Elasticsearch",
@@ -160,6 +170,37 @@ class VhostModule(BaseModule):
         return {"status": status, "length": length,
                 "server": server.strip()[:60], "title": title, "tech": tech}
 
+    def _fetch_body(self, endpoint, path, timeout):
+        """endpoint+path için düz GET (Host override yok); gövde metni döndürür."""
+        req = urllib.request.Request(endpoint + path,
+                                     headers={"User-Agent": "skopos-vhost/1.0"})
+        try:
+            with self._opener().open(req, timeout=timeout) as resp:
+                return resp.read(65536).decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            try:
+                return exc.read(65536).decode("utf-8", "replace")
+            except Exception:
+                return ""
+        except (urllib.error.URLError, ssl.SSLError, OSError, ValueError):
+            return ""
+
+    def _harvest_hosts(self, endpoint):
+        """Web kök içeriğinden (HTML/JS) iç/lab host adlarını hasat eder.
+        Örn. sayfanın JS'inde geçen http://fsn.failstation.htb → vhost adayı.
+        Google fonts gibi public adlar (.com) elenir."""
+        timeout = float(self.pcfg.get("timeout", 6) or 6)
+        hosts = set()
+        for path in ("/", "/index.html", "/robots.txt"):
+            body = self._fetch_body(endpoint, path, timeout)
+            if not body:
+                continue
+            for h in _HOSTPAT.findall(body):
+                h = h.rstrip(".").lower().split(":")[0]
+                if _is_lab_host(h):
+                    hosts.add(h)
+        return hosts
+
     def _wordlist(self):
         try:
             with open(_BUNDLED, encoding="utf-8") as fh:
@@ -175,12 +216,14 @@ class VhostModule(BaseModule):
             utils.info("vhost: Host-header isteği için http web adresi yok, atlanıyor.")
             return
         redirect_hosts = self._redirect_hosts()
-        fuzz_domains = self._fuzz_domains(redirect_hosts)
+        content_hosts = self._harvest_hosts(endpoint)
+        seed_hosts = redirect_hosts | content_hosts
+        fuzz_domains = self._fuzz_domains(seed_hosts)
         if not fuzz_domains:
-            utils.info("vhost: brute için üst domain yok (redirect vhost ya da "
-                       "domain hedef gerekir), atlanıyor.")
-            # yine de redirect host'ları varsa onları doğrula
-            if not redirect_hosts:
+            utils.info("vhost: brute için üst domain yok (redirect/içerik vhost "
+                       "ya da domain hedef gerekir), atlanıyor.")
+            # yine de doğrulanmış host'lar varsa onları probe et
+            if not seed_hosts:
                 return
 
         timeout = float(self.pcfg.get("timeout", 6) or 6)
@@ -188,8 +231,8 @@ class VhostModule(BaseModule):
         words = self._wordlist()
 
         found = {}   # host -> probe sonucu
-        # 1) redirect vhost'ları doğrulanmış kabul et
-        for h in redirect_hosts:
+        # 1) redirect + içerik-hasadı host'larını doğrulanmış kabul et
+        for h in seed_hosts:
             r = self._probe(endpoint, h, timeout)
             if r:
                 found[h] = r
@@ -228,7 +271,8 @@ class VhostModule(BaseModule):
                      "length": r["length"], "server": r["server"],
                      "title": r["title"], "tech": r["tech"],
                      "interesting": interesting,
-                     "source": "redirect" if host in redirect_hosts else "brute"}
+                     "source": ("redirect" if host in redirect_hosts
+                                else "content" if host in content_hosts else "brute")}
             vhosts.append(entry)
             flag = " *" if interesting else ""
             tech = (" [" + ", ".join(r["tech"]) + "]") if r["tech"] else ""
