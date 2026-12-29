@@ -1,6 +1,6 @@
 # Tarama çıktıları ve indirilen kaynaklar repoya girmez
 output/
-wordlists/
+/wordlists/            # sadece kok onbellek; gomulu skopos/data/wordlists izlenir
 *.part
 
 # Python

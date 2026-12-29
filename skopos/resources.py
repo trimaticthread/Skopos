@@ -19,6 +19,7 @@ from . import utils
 # Proje kökü (bu dosyanın iki üstü) ve yerel önbellek klasörü
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CACHE_DIR = os.path.join(_ROOT, "wordlists")
+_BUNDLED_DIR = os.path.join(os.path.dirname(__file__), "data", "wordlists")
 
 
 def _human(nbytes):
@@ -105,12 +106,14 @@ def resolve_wordlist(cfg, category, size, auto_fetch=False, confirm=True):
         if download(url, cache_path, confirm=confirm):
             return cache_path
 
-    # Bulunamadı — kullanıcıya ipucu ver
-    if url:
-        utils.warn(f"Wordlist yok: {category}/{size}. "
-                   f"İndirmek için: python recon.py --setup "
-                   f"(veya çalışırken --auto-fetch)")
-    else:
-        utils.warn(f"Wordlist yok ve kaynak URL tanımsız: {category}/{size}. "
-                   f"config'te wordlists.{category}.{size} yolunu düzelt.")
-    return sys_path  # yine de config yolunu döndür (araç kendi hatasını versin)
+    # 4) Proje içi gömülü fallback — sıfır kurulumla çalışsın
+    bundled = os.path.join(_BUNDLED_DIR, f"{category}_common.txt")
+    if os.path.exists(bundled):
+        if sys_path or url:
+            utils.warn(f"Wordlist yok ({category}/{size}); gömülü liste kullanılıyor "
+                       f"({os.path.basename(bundled)}). Daha geniş liste: --auto-fetch.")
+        return bundled
+
+    # 5) Hiçbir kaynak yok
+    utils.err(f"Wordlist bulunamadı: {category}/{size} (gömülü liste de yok).")
+    return None

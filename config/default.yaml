@@ -48,6 +48,7 @@ profiles:
       rate_limit: 50
       concurrency: 10
       timeout: 8
+      max_time: 120           # modul toplam butce (watchdog, saniye)
     bloodhound:
       collection: DCOnly      # sadece DC'ye sor -> en az gürültü
 
@@ -68,7 +69,7 @@ profiles:
       threads: 30
       passive_only: true
     web:
-      run_nikto: true
+      run_nikto: false        # normal: hizli kalsin (nikto cok yavas). Derin: aggressive
       run_whatweb: true
     probe:
       timeout: 6
@@ -81,6 +82,7 @@ profiles:
       rate_limit: 150
       concurrency: 25
       timeout: 8
+      max_time: 180           # modul toplam butce (watchdog, saniye)
     bloodhound:
       collection: Default     # standart toplama (grup/oturum/ACL vb.)
 
@@ -114,6 +116,7 @@ profiles:
       rate_limit: 0           # limitsiz
       concurrency: 50
       timeout: 10
+      max_time: 300           # modul toplam butce (watchdog, saniye)
     bloodhound:
       collection: All         # tüm toplama yöntemleri (en kapsamlı/gürültülü)
 

@@ -129,7 +129,10 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
             continue
 
         # Komut zaman aşımı: modül profili > genel config > sınırsız (0/None).
-        cmd_timeout = (module.pcfg.get("timeout")
+        # Watchdog bütçesi: modül 'max_time' > genel command_timeout > sınırsız.
+        # 'timeout' bazı modüllerde araç-içi per-request anlamı taşır
+        # (ör. nuclei -timeout); watchdog olarak KULLANILMAZ.
+        cmd_timeout = (module.pcfg.get("max_time")
                        or cfg.get("general", {}).get("command_timeout")
                        or None)
 
