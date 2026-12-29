@@ -175,6 +175,14 @@ def _write_txt(summary, key, run_dir):
         for d in summary["api_docs"]:
             add(f"  {d['doc_url']}  (makine-okur şema yok)")
 
+    if summary.get("vhosts"):
+        add(f"\n── SANAL HOSTLAR ({len(summary['vhosts'])}) ──")
+        for v in summary["vhosts"]:
+            tech = ("  [" + ", ".join(v.get("tech") or []) + "]") if v.get("tech") else ""
+            star = "  *" if v.get("interesting") else ""
+            ttl = f'  "{v["title"]}"' if v.get("title") else ""
+            add(f"  [{v['status']}] {v['host']}{tech}{ttl}{star}")
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")

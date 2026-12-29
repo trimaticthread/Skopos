@@ -104,19 +104,20 @@ def build_suggestions(summary):
             "cmd": f"curl -s -X {e['method']} {e['url']}{body}",
         })
 
-    # --- Vhost (HTTP yönlendirmesi başka bir host adına) ---
-    # HTB/CTF'de en sık atlanan adım: nginx/apache bir vhost'a yönlendirir,
-    # IP ile gezince göremezsin. /etc/hosts'a ekleyip Host header ile bak.
-    for host, _port in _extract_vhosts(summary, target).items():
+    # --- Vhost (sanal host) — vhost modülü bulduysa onu kullan, yoksa redirect'ten ---
+    vmap = {}
+    for v in (summary.get("vhosts") or []):
+        vmap[v["host"]] = v
+    if not vmap:
+        for host in _extract_vhosts(summary, target):
+            vmap[host] = {"host": host}
+    for host, v in list(vmap.items())[:8]:
+        tech = ", ".join(v.get("tech") or [])
+        note = f" [{tech}]" if tech else ""
         sugg.append({
-            "text": f"Vhost tespit edildi: {host} — /etc/hosts'a ekle, sonra adıyla tara",
+            "text": f"Vhost: {host}{note} — /etc/hosts'a ekle, sonra adıyla tara",
             "cmd": f"echo '{target} {host}' | sudo tee -a /etc/hosts && "
                    f"python3 -m skopos -t {host} -p normal",
-        })
-        sugg.append({
-            "text": f"{host} için alt-vhost brute (Host header FUZZ) düşün",
-            "cmd": f"ffuf -u http://{target}/ -H 'Host: FUZZ.{_base_domain(host)}' "
-                   f"-w <wordlist> -ac",
         })
 
     # --- Diğer servisler ---

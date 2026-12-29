@@ -18,7 +18,7 @@ from .module_base import REGISTRY
 #   probe    : nmap web hedefleri + subdomainleri canlı mı diye dener,
 #              canlı olanları web_targets'a ekleyerek zinciri besler
 #   fuzzing/web : zenginleşmiş web hedeflerini tarar
-DEFAULT_ORDER = ["dns", "nmap", "subdomain", "crtsh", "probe",
+DEFAULT_ORDER = ["dns", "nmap", "subdomain", "crtsh", "probe", "vhost",
                  "fuzzing", "web", "apienum", "nuclei"]
 
 
@@ -156,7 +156,8 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
     # ctx'te biriken keşif verilerini özete ekle
     for key in ("open_ports", "web_targets", "subdomains", "wordlists",
                 "web_assets", "scripts", "host_info", "os", "dns", "probe",
-                "nuclei", "api_endpoints", "api_specs", "api_docs"):
+                "nuclei", "api_endpoints", "api_specs", "api_docs",
+                "vhosts"):
         if ctx.get(key):
             summary[key] = ctx[key]
 
@@ -223,6 +224,15 @@ def _print_summary(summary, summary_path, report_path, txt_path=None):
         for e in inter[:8]:
             s = f"  — {e['summary']}" if e.get("summary") else ""
             print(f"      {e['method']} {e['url']}{s}")
+
+    vhosts = summary.get("vhosts") or []
+    if vhosts:
+        vi = [v for v in vhosts if v.get("interesting")]
+        utils.good(f"Vhost: {len(vhosts)} sanal host ({len(vi)} ilginç)")
+        for v in vhosts[:10]:
+            tech = f"  [{', '.join(v['tech'])}]" if v.get("tech") else ""
+            star = " *" if v.get("interesting") else ""
+            print(f"      [{v['status']}] {v['host']}{tech}{star}")
 
     # Modül durumları tek satırda
     parts = []
