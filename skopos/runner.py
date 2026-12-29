@@ -10,6 +10,7 @@ import re
 from . import utils, report, findings, curate
 from .core import finding as finding_model
 from .core import reachability
+from .core import oob
 from .module_base import REGISTRY
 
 # Modüllerin çalıştırılacağı kanonik sıra (bağımlılık zinciri).
@@ -84,6 +85,19 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
                        "kontrol gerçek TCP denemesidir.)")
             if not wait:
                 utils.info("  Makine yeni açıldıysa: --wait 120 ile boot'u bekle.")
+
+    # --- OOB/egress ön-bilgisi: callback IP + yerel firewall uyarısı ---
+    try:
+        pf = oob.preflight(reachability.host_of(target))
+        summary["oob"] = pf
+        utils.info(f"OOB: callback IP = {pf['callback_ip']} "
+                   f"(XXE/SSRF/SQLi-OOB testlerinde bu adresi kullan)")
+        if pf.get("ufw_active"):
+            utils.warn("OOB: yerel ufw AKTİF — hedeften gelen callback'ler "
+                       "sessizce düşebilir. Gerekirse VPN arabirimine izin ver: "
+                       "sudo ufw allow in on <vpn-if> to any port <port>")
+    except Exception:
+        pass
 
     for mod_name in _ordered(module_names):
         cls = REGISTRY.get(mod_name)
