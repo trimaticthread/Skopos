@@ -55,6 +55,10 @@ def _parse_args(argv):
                         help="Tarama sırasında eksik wordlist'leri otomatik indir")
     parser.add_argument("-y", "--yes", action="store_true",
                         help="İndirme onaylarını atla (otomatik evet)")
+    parser.add_argument("--wait", type=int, default=0, metavar="SN",
+                        help="Hedef erişilemezse (makine boot halindeyse) en "
+                             "fazla N saniye bekleyip tekrar dene "
+                             "(varsayılan 0 = bekleme)")
     parser.add_argument("--list-modules", action="store_true",
                         help="Mevcut modülleri listele ve çık")
     parser.add_argument("--list-profiles", action="store_true",
@@ -273,7 +277,8 @@ def main(argv=None):
         try:
             run_scan(target, module_names, profile_cfg, cfg, output_root,
                      auto_fetch=args.auto_fetch, fetch_confirm=not args.yes,
-                     profile_name=profile_name, overrides=overrides)
+                     profile_name=profile_name, overrides=overrides,
+                     wait=args.wait)
         except KeyboardInterrupt:
             utils.warn("Tarama kullanıcı tarafından durduruldu.")
             return 130

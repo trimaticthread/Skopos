@@ -9,6 +9,7 @@ import re
 
 from . import utils, report, findings, curate
 from .core import finding as finding_model
+from .core import reachability
 from .module_base import REGISTRY
 
 # Modüllerin çalıştırılacağı kanonik sıra (bağımlılık zinciri).
@@ -44,7 +45,7 @@ def _ordered(selected):
 
 def run_scan(target, module_names, profile_cfg, cfg, output_root,
              auto_fetch=False, fetch_confirm=True, profile_name=None,
-             overrides=None):
+             overrides=None, wait=0):
     """
     Tek bir hedef için seçili modülleri çalıştırır.
     overrides : {modül: [ham bayraklar]} verilirse o modül için build_commands
@@ -65,6 +66,24 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
                "profile_settings": profile_cfg, "started": ts, "modules": {}}
 
     utils.banner(f"HEDEF: {target}   (çıktı: {run_dir})")
+
+    # --- Dürüst erişim ön-kontrolü (-Pn nmap her zaman "up" der) ---
+    if not target.lower().startswith(("http://", "https://")):
+        host = reachability.host_of(target)
+        ok, found, waited = reachability.wait_reachable(host, wait=wait)
+        summary["reachable"] = ok
+        if ok:
+            extra = f" — {waited:.0f}s beklendi" if waited > 3 else ""
+            utils.good(f"Erişim: {host} canlı (açık: "
+                       f"{', '.join(map(str, found))}){extra}")
+        else:
+            utils.warn(f"Erişim YOK: {host} yaygın portlarda cevap vermiyor.")
+            utils.warn("  Olası sebep: makine boot halinde · VPN bölgesi "
+                       "uyuşmuyor · host kapalı.")
+            utils.warn("  (-Pn kullanan nmap yine de 'host up' der; bu "
+                       "kontrol gerçek TCP denemesidir.)")
+            if not wait:
+                utils.info("  Makine yeni açıldıysa: --wait 120 ile boot'u bekle.")
 
     for mod_name in _ordered(module_names):
         cls = REGISTRY.get(mod_name)
