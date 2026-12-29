@@ -198,6 +198,17 @@ def _write_txt(summary, key, run_dir):
             for d in r.get("data", []):
                 add(f"      {d['q']}: " + ", ".join(d["rows"][:15]))
 
+    if summary.get("exploit_leads"):
+        hv = summary.get("searchsploit")
+        add("\n── EXPLOIT İPUÇLARI ──" + ("" if hv else "  (searchsploit yok — komutlar)"))
+        for ld in summary["exploit_leads"]:
+            if ld.get("hits"):
+                add(f"  {(ld['product'] + ' ' + ld['version']).strip()}:")
+                for h in ld["hits"][:5]:
+                    add(f"      [{h['type']}] {h['title']}  ({h['path']})")
+            else:
+                add(f"  $ searchsploit {ld['term']}")
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")

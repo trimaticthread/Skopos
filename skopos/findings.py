@@ -134,6 +134,17 @@ def build_suggestions(summary):
             sugg.insert(0, {"text": f"{r['service']} ({r['where']}) KİMLİKSİZ AÇIK — "
                                     f"doğrudan sorgula ve veri çek"})
 
+    # --- Exploit ipuçları (searchsploit) ---
+    for ld in (summary.get("exploit_leads") or [])[:6]:
+        label = (ld.get("product", "") + " " + ld.get("version", "")).strip()
+        if ld.get("hits"):
+            h = ld["hits"][0]
+            sugg.append({"text": f"{label} — searchsploit eşleşmesi: {h['title']}",
+                         "cmd": f"searchsploit -x {h['path']}"})
+        else:
+            sugg.append({"text": f"{label} — bilinen exploit ara",
+                         "cmd": f"searchsploit {ld.get('term', label)}"})
+
     # --- Vhost (sanal host) — vhost modülü bulduysa onu kullan, yoksa redirect'ten ---
     vmap = {}
     for v in (summary.get("vhosts") or []):
