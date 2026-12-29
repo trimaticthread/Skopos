@@ -39,6 +39,11 @@ _INTERESTING = re.compile(
 
 _WRITE_METHODS = {"post", "put", "patch", "delete"}
 
+# Spec yoksa yoklanan yaygın API tabanları (JSON cevabı = API işareti)
+_API_PROBE = ["/api", "/api/", "/api/me", "/api/health", "/api/status",
+              "/api/v1", "/api/v2", "/api/user", "/api/users", "/api/login",
+              "/api/auth", "/graphql", "/rest"]
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """3xx izleme yok: spec tam o URL'de mi diye bakariz. Boylece :80 -> vhost
@@ -106,9 +111,35 @@ class ApiEnumModule(BaseModule):
                 body = resp.read(1048576).decode("utf-8", "replace")
                 return status, ctype, body
         except urllib.error.HTTPError as exc:
-            return exc.code, "", ""
+            ctype = exc.headers.get("Content-Type", "") if exc.headers else ""
+            try:
+                body = exc.read(65536).decode("utf-8", "replace")
+            except Exception:
+                body = ""
+            return exc.code, ctype or "", body
         except (urllib.error.URLError, ssl.SSLError, OSError, ValueError):
             return None, "", ""
+
+    def _detect_json_api(self, base, timeout):
+        """Spec yoksa yaygın /api yollarını yoklar; JSON cevap = API işareti
+        (401/404 JSON hata gövdesi de sayılır)."""
+        hits, seen = [], set()
+        for path in _API_PROBE:
+            status, ctype, body = self._fetch(base + path, timeout)
+            if status is None:
+                continue
+            head = (body or "").lstrip()[:1]
+            looks_json = ("json" in (ctype or "").lower()
+                          or head in ("{", "["))
+            if not looks_json:
+                continue
+            key = path.rstrip("/")
+            if key in seen:
+                continue
+            seen.add(key)
+            hits.append({"base": base, "path": path, "status": status,
+                         "snippet": " ".join((body or "").split())[:80]})
+        return hits[:8]
 
     def _parse_openapi(self, data, base):
         """OpenAPI/Swagger JSON'undan uç nokta listesi çıkarır."""
@@ -150,6 +181,7 @@ class ApiEnumModule(BaseModule):
         all_endpoints = []
         specs = []
         doc_only = []
+        json_apis = []
         log_lines = []
 
         for base in bases:
@@ -181,6 +213,7 @@ class ApiEnumModule(BaseModule):
                     log_lines.append(f"  {e['method']:<6} {e['path']}"
                                      f"{('  — ' + e['summary']) if e['summary'] else ''}{flag}")
                 break  # bu base için şema bulundu
+            doc_found = False
             if not found_spec:
                 # şema yok — insan-okur doküman var mı bak
                 for dp in _DOC_PATHS:
@@ -188,7 +221,14 @@ class ApiEnumModule(BaseModule):
                     if status == 200:
                         doc_only.append({"base": base, "doc_url": base + dp})
                         log_lines.append(f"# {base}{dp}  (API dokumani var, makine-okur sema yok)")
+                        doc_found = True
                         break
+            if not found_spec and not doc_found:
+                # spec/doc yok — yine de bir JSON API var mı yokla
+                for hit in self._detect_json_api(base, timeout):
+                    json_apis.append(hit)
+                    log_lines.append(f"# {base}{hit['path']}  (JSON API, spec yok) "
+                                     f"HTTP {hit['status']}")
 
         if all_endpoints:
             self.ctx["api_endpoints"] = all_endpoints
@@ -196,6 +236,8 @@ class ApiEnumModule(BaseModule):
             self.ctx["api_specs"] = specs
         if doc_only:
             self.ctx["api_docs"] = doc_only
+        if json_apis:
+            self.ctx["api_json"] = json_apis
 
         if log_lines:
             self.write_log("apienum", "# skopos apienum — API uc nokta kesfi\n"
@@ -215,5 +257,10 @@ class ApiEnumModule(BaseModule):
                        f"(makine-okur şema yok).")
             for d in doc_only:
                 utils.info(f"  {d['doc_url']}")
+        elif json_apis:
+            utils.good(f"apienum: {len(json_apis)} JSON API ucu tespit edildi "
+                       f"(spec yok — enum öneriliyor).")
+            for h in json_apis[:8]:
+                utils.info(f"  [{h['status']}] {h['base']}{h['path']}  {h['snippet']}")
         else:
             utils.info("apienum: API şeması/dokümanı bulunamadı.")

@@ -92,6 +92,19 @@ def build_suggestions(summary):
         if "phpmyadmin" in low:
             sugg.append({"text": "phpMyAdmin → varsayılan/zayıf DB kimlik bilgisi dene"})
 
+    # --- JSON API (spec yok): enum öner ---
+    _seen_japi = set()
+    for h in (summary.get("api_json") or []):
+        b = h.get("base", "")
+        if b in _seen_japi:
+            continue
+        _seen_japi.add(b)
+        sugg.append({
+            "text": f"JSON API tespit edildi ({b}{h.get('path','')}, HTTP {h.get('status')}) "
+                    f"— makine-okur spec yok; uçları enum et",
+            "cmd": f"ffuf -u {b}/api/FUZZ -w <wordlist> -mc 200,201,400,401,403,405",
+        })
+
     # --- API uç noktaları (apienum/OpenAPI) ---
     inter_eps = [e for e in (summary.get("api_endpoints") or [])
                  if e.get("interesting")]

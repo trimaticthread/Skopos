@@ -225,7 +225,8 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
     for key in ("open_ports", "web_targets", "subdomains", "wordlists",
                 "web_assets", "scripts", "host_info", "os", "dns", "probe",
                 "nuclei", "api_endpoints", "api_specs", "api_docs",
-                "vhosts", "svc_enum", "exploit_leads", "searchsploit"):
+                "vhosts", "svc_enum", "exploit_leads", "searchsploit",
+                "api_json"):
         if ctx.get(key):
             summary[key] = ctx[key]
 

@@ -175,6 +175,11 @@ def _write_txt(summary, key, run_dir):
         for d in summary["api_docs"]:
             add(f"  {d['doc_url']}  (makine-okur şema yok)")
 
+    if summary.get("api_json"):
+        add("\n── JSON API (spec yok) ──")
+        for h in summary["api_json"]:
+            add(f"  [{h['status']}] {h['base']}{h['path']}  {h.get('snippet', '')}")
+
     if summary.get("vhosts"):
         add(f"\n── SANAL HOSTLAR ({len(summary['vhosts'])}) ──")
         for v in summary["vhosts"]:
