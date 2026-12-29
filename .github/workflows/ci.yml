@@ -9,7 +9,8 @@ on:
 jobs:
   test:
     name: Test suite
-    runs-on: ubuntu-latest
+    # ubuntu-latest (24.04) Python 3.9u kaldirdi; 22.04te matris tam calisir
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
