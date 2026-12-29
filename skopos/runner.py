@@ -19,7 +19,7 @@ from .module_base import REGISTRY
 #              canlı olanları web_targets'a ekleyerek zinciri besler
 #   fuzzing/web : zenginleşmiş web hedeflerini tarar
 DEFAULT_ORDER = ["dns", "nmap", "subdomain", "crtsh", "probe",
-                 "fuzzing", "web", "nuclei"]
+                 "fuzzing", "web", "apienum", "nuclei"]
 
 
 def discover_modules():
@@ -156,7 +156,7 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
     # ctx'te biriken keşif verilerini özete ekle
     for key in ("open_ports", "web_targets", "subdomains", "wordlists",
                 "web_assets", "scripts", "host_info", "os", "dns", "probe",
-                "nuclei"):
+                "nuclei", "api_endpoints", "api_specs", "api_docs"):
         if ctx.get(key):
             summary[key] = ctx[key]
 
@@ -214,6 +214,15 @@ def _print_summary(summary, summary_path, report_path, txt_path=None):
         utils.info("OS ipucu: " + ", ".join(summary["os"]))
     if summary.get("subdomains"):
         utils.good(f"Subdomain: {len(summary['subdomains'])} adet")
+
+    specs = summary.get("api_specs") or []
+    if specs:
+        eps = summary.get("api_endpoints") or []
+        inter = [e for e in eps if e.get("interesting")]
+        utils.good(f"API şeması: {len(specs)} ({len(eps)} uç, {len(inter)} ilginç)")
+        for e in inter[:8]:
+            s = f"  — {e['summary']}" if e.get("summary") else ""
+            print(f"      {e['method']} {e['url']}{s}")
 
     # Modül durumları tek satırda
     parts = []

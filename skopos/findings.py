@@ -92,6 +92,18 @@ def build_suggestions(summary):
         if "phpmyadmin" in low:
             sugg.append({"text": "phpMyAdmin → varsayılan/zayıf DB kimlik bilgisi dene"})
 
+    # --- API uç noktaları (apienum/OpenAPI) ---
+    inter_eps = [e for e in (summary.get("api_endpoints") or [])
+                 if e.get("interesting")]
+    for e in inter_eps[:6]:
+        body = " -H 'Content-Type: application/json' -d '{}'" if e.get("has_body") else ""
+        hint = "gövde ile dene" if e.get("has_body") else "incele"
+        sugg.append({
+            "text": f"API ucu ({e['method']} {e['path']}) — {hint}"
+                    + (f": {e['summary']}" if e.get("summary") else ""),
+            "cmd": f"curl -s -X {e['method']} {e['url']}{body}",
+        })
+
     # --- Vhost (HTTP yönlendirmesi başka bir host adına) ---
     # HTB/CTF'de en sık atlanan adım: nginx/apache bir vhost'a yönlendirir,
     # IP ile gezince göremezsin. /etc/hosts'a ekleyip Host header ile bak.

@@ -158,6 +158,23 @@ def _write_txt(summary, key, run_dir):
             title = f'  "{wa["title"]}"' if wa.get("title") else ""
             add(f"  {wa['url']}   [{tech}]{title}")
 
+    if summary.get("api_specs"):
+        eps = summary.get("api_endpoints") or []
+        add("\n── API UÇLARI (OpenAPI) ──")
+        for sp in summary["api_specs"]:
+            meta = (sp.get("title", "") + " " + sp.get("version", "")).strip()
+            add(f"  {sp['spec_url']}  [{meta}]  {sp['count']} uç")
+        inter = [e for e in eps if e.get("interesting")]
+        if inter:
+            add(f"  — ilginç uçlar ({len(inter)}):")
+            for e in inter[:20]:
+                s = f"  — {e['summary']}" if e.get("summary") else ""
+                add(f"      {e['method']:<6} {e['path']}{s}")
+    elif summary.get("api_docs"):
+        add("\n── API DOKÜMANI ──")
+        for d in summary["api_docs"]:
+            add(f"  {d['doc_url']}  (makine-okur şema yok)")
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")
