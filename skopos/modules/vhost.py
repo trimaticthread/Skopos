@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..module_base import BaseModule, register
 from .. import utils
+from ..core import fingerprint
 
 _BUNDLED = os.path.join(os.path.dirname(__file__), "..", "data",
                         "wordlists", "vhost_common.txt")
@@ -155,16 +156,9 @@ class VhostModule(BaseModule):
         m = re.search(r"<title[^>]*>(.*?)</title>", body, re.I | re.S)
         if m:
             title = re.sub(r"\s+", " ", m.group(1)).strip()[:80]
-        tech, seen = [], set()
-        for hk, sig in _HDR_SIG.items():
-            if any(hk in k for k in headers) and sig.lower() not in seen:
-                tech.append(sig); seen.add(sig.lower())
-        blob = server + " " + body
-        for kw in _TECH:
-            if kw.lower() not in seen and re.search(r"\b" + re.escape(kw) + r"\b", blob, re.I):
-                tech.append(kw); seen.add(kw.lower())
+        tech = fingerprint.detect(headers, server, body)[:6]
         return {"status": status, "length": length,
-                "server": server.strip()[:60], "title": title, "tech": tech[:6]}
+                "server": server.strip()[:60], "title": title, "tech": tech}
 
     def _wordlist(self):
         try:

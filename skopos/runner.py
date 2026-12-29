@@ -161,6 +161,15 @@ def run_scan(target, module_names, profile_cfg, cfg, output_root,
         if ctx.get(key):
             summary[key] = ctx[key]
 
+    # Servis parmak-izi: web varlıkları + vhost'lardan kategorili servis listesi
+    try:
+        from .core import fingerprint
+        summary["services"] = fingerprint.services_from_assets(
+            summary.get("web_assets"), summary.get("vhosts"))
+    except Exception as exc:
+        utils.warn(f"Servis parmak-izi başarısız: {exc}")
+        summary["services"] = []
+
     # Bulgulardan önerilen sonraki adımları üret
     summary["suggestions"] = findings.build_suggestions(summary)
 
@@ -233,6 +242,14 @@ def _print_summary(summary, summary_path, report_path, txt_path=None):
             tech = f"  [{', '.join(v['tech'])}]" if v.get("tech") else ""
             star = " *" if v.get("interesting") else ""
             print(f"      [{v['status']}] {v['host']}{tech}{star}")
+
+    services = summary.get("services") or []
+    if services:
+        cats = {}
+        for s in services:
+            cats.setdefault(s.get("category") or "?", set()).add(s["service"])
+        line = "; ".join(f"{c}: {', '.join(sorted(v))}" for c, v in sorted(cats.items()))
+        utils.good(f"Servisler → {line}")
 
     # Modül durumları tek satırda
     parts = []

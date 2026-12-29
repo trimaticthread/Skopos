@@ -183,6 +183,12 @@ def _write_txt(summary, key, run_dir):
             ttl = f'  "{v["title"]}"' if v.get("title") else ""
             add(f"  [{v['status']}] {v['host']}{tech}{ttl}{star}")
 
+    if summary.get("services"):
+        add(f"\n── SERVİSLER ({len(summary['services'])}) ──")
+        for s in summary["services"]:
+            cat = f"  ({s['category']})" if s.get("category") else ""
+            add(f"  {s['service']}{cat}  @ {s['where']}")
+
     def _hits(hits):
         for h in hits:
             add(f"  [{h['status']}] {h['url']}  (size {h['length']})")

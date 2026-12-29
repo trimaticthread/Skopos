@@ -104,6 +104,26 @@ def build_suggestions(summary):
             "cmd": f"curl -s -X {e['method']} {e['url']}{body}",
         })
 
+    # --- Tespit edilen servisler (kategori bazlı ipucu) ---
+    _SVC_HINT = {
+        "db": "veritabanı — no-auth sorgu + varsayılan/zayıf kimlik dene",
+        "db-admin": "DB yönetim arayüzü — varsayılan/zayıf kimlik dene",
+        "broker": "mesaj broker — kimliksiz erişim / topic okuma dene",
+        "monitor": "izleme paneli — varsayılan kimlik (admin/admin) + bilgi sızıntısı",
+        "ci": "CI sunucusu — /script konsolu, iş tanımı RCE'leri",
+        "vcs": "kaynak kod servisi — açık repo / kayıt açık mı",
+        "auth": "kimlik sağlayıcı — açık kayıt / realm bilgi sızıntısı",
+        "secrets": "sır deposu — mühürsüz mü, token sızıntısı",
+        "storage": "nesne deposu — anonim bucket listeleme",
+    }
+    _seen_svc = set()
+    for s in (summary.get("services") or []):
+        hint = _SVC_HINT.get(s.get("category"))
+        key = (s.get("category"), s.get("where"))
+        if hint and key not in _seen_svc:
+            _seen_svc.add(key)
+            sugg.append({"text": f"{s['service']} ({s['where']}) — {hint}"})
+
     # --- Vhost (sanal host) — vhost modülü bulduysa onu kullan, yoksa redirect'ten ---
     vmap = {}
     for v in (summary.get("vhosts") or []):
